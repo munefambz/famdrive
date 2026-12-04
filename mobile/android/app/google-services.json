@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "248178318638",
+    "project_id": "famdrive-2030",
+    "storage_bucket": "famdrive-2030.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:248178318638:android:d43ece4aefffffdfe0eebf",
+        "android_client_info": {
+          "package_name": "com.famdrive.famdrive"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDqXoCnfcfrm8baE_44whsM43F5adQYQIg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

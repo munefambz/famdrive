@@ -11,7 +11,7 @@ services:
     autoDeploy: true
     buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health
+    healthCheckPath: /health/live
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.9"
@@ -31,6 +31,8 @@ services:
         value: sftp
       - key: EMAIL_VERIFICATION_REQUIRED
         value: "false"
+      - key: FIREBASE_PROJECT_ID
+        value: famdrive-2030
       # The following must be supplied in Render (or by scripts/render_deploy.py):
       # DATABASE_URL, FTP_HOST, FTP_PORT, FTP_USERNAME, FTP_PASSWORD,
       # FTP_ROOT_DIRECTORY, SMTP_HOST, SMTP_PORT, SMTP_USERNAME,

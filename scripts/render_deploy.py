@@ -81,7 +81,7 @@ def ensure_service() -> None:
             "runtime": "python",
             "plan": "starter",
             "region": "oregon",
-            "healthCheckPath": "/health",
+            "healthCheckPath": "/health/live",
             "envSpecificDetails": {
                 "buildCommand": BUILD_CMD,
                 "startCommand": START_CMD,
@@ -97,6 +97,7 @@ def ensure_service() -> None:
             {"key": "MAX_UPLOAD_SIZE_MB", "value": "2048"},
             {"key": "STORAGE_BACKEND", "value": "sftp"},
             {"key": "EMAIL_VERIFICATION_REQUIRED", "value": "false"},
+            {"key": "FIREBASE_PROJECT_ID", "value": "famdrive-2030"},
         ],
     }
     created = api("POST", "/services", payload)
@@ -129,17 +130,21 @@ def add_domain() -> None:
     if not svc:
         sys.exit("Service not found — run ensure-service first.")
     try:
-        api("POST", f"/services/{svc['id']}/custom-domains", {"domain": DOMAIN})
+        api("POST", f"/services/{svc['id']}/custom-domains", {"name": DOMAIN})
         print(f"Requested custom domain {DOMAIN}")
     except SystemExit as exc:
         if "409" in str(exc) or "already" in str(exc).lower():
             print(f"Custom domain {DOMAIN} already present.")
         else:
             raise
-    info = api("GET", f"/services/{svc['id']}/custom-domains/{DOMAIN}")
-    cd = info.get("customDomain", info)
-    print("DNS target:", cd.get("redirectionTarget") or cd.get("target") or cd.get("cname"))
-    print("DNS verified:", cd.get("dnsVerified"))
+    items = api("GET", f"/services/{svc['id']}/custom-domains")
+    for item in items:
+        cd = item.get("customDomain", {})
+        if cd.get("domain") == DOMAIN:
+            print("DNS target:", cd.get("redirectionTarget") or cd.get("target") or cd.get("cname"))
+            print("DNS verified:", cd.get("dnsVerified"))
+            return
+    print("Custom domain was not found in the service list.")
 
 
 def verify_domain() -> None:

@@ -28,11 +28,18 @@ All application endpoints are prefixed with `/api`. Health is `/health` (unauthe
 |---|---|---|---|
 | POST | `/api/auth/register` | `{full_name, email, password, confirm_password, invitation_code?}` | `201 {user, access_token, refresh_token, token_type}` |
 | POST | `/api/auth/login` | `{email, password}` | `200 {user, access_token, refresh_token, token_type}` |
+| POST | `/api/auth/firebase-session` | `{id_token, full_name?, invitation_code?}` | `200 {user, access_token, refresh_token, token_type}` |
 | POST | `/api/auth/refresh` | `{refresh_token}` | `200 {access_token, refresh_token, token_type}` |
 | POST | `/api/auth/logout` | `{refresh_token}` | `204` |
 | POST | `/api/auth/forgot-password` | `{email}` | `202 {message}` (always same message) |
 | POST | `/api/auth/reset-password` | `{token, password, confirm_password}` | `200 {message}` |
 | GET | `/api/auth/me` | — | `200 User` |
+
+The mobile app signs in with Firebase Email/Password, then exchanges its Firebase
+ID token at `/api/auth/firebase-session`. The backend verifies the token against
+`FIREBASE_PROJECT_ID`, resolves the FamDrive account, and issues its normal API
+access and refresh tokens. Passwords are sent only to Firebase; the backend
+receives the ID token and does not store Firebase passwords.
 
 `User`:
 ```json
@@ -123,7 +130,8 @@ All application endpoints are prefixed with `/api`. Health is `/health` (unauthe
 |---|---|---|
 | GET | `/api/storage/usage` | `{used_bytes, limit_bytes, shared_used_bytes, shared_limit_bytes, breakdown: {image, video, document, archive, other}}` |
 | GET | `/api/activity?page=1&page_size=20` | Paged activity items `{id, action, target_type, target_name, created_at}` |
-| GET | `/health` | `{status: "ok", version: "1.0.0", checks: {database: "ok", storage: "ok"}}` — no infrastructure details |
+| GET | `/health/live` | `{status: "ok"}` — lightweight process liveness, no dependency checks |
+| GET | `/health` | `{status: "ok", version: "1.0.0", checks: {database: "ok", storage: "ok"}}` — dependency readiness; no infrastructure details |
 
 ## Storage layout (server-side only, never exposed to clients)
 
