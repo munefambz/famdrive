@@ -1,0 +1,37 @@
+# Render Blueprint for FamDrive API.
+# Secrets are intentionally NOT stored here. Set them in the Render dashboard or
+# with scripts/render_deploy.py, which reads them from your local environment.
+services:
+  - type: web
+    name: famdrive-api
+    runtime: python
+    plan: starter
+    region: oregon
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.9"
+      - key: APP_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: JWT_REFRESH_TOKEN_EXPIRE_DAYS
+        value: "30"
+      - key: ALLOWED_ORIGINS
+        value: "https://2030.co.zw,https://www.2030.co.zw"
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "2048"
+      - key: STORAGE_BACKEND
+        value: sftp
+      - key: EMAIL_VERIFICATION_REQUIRED
+        value: "false"
+      # The following must be supplied in Render (or by scripts/render_deploy.py):
+      # DATABASE_URL, FTP_HOST, FTP_PORT, FTP_USERNAME, FTP_PASSWORD,
+      # FTP_ROOT_DIRECTORY, SMTP_HOST, SMTP_PORT, SMTP_USERNAME,
+      # SMTP_PASSWORD, SMTP_FROM_EMAIL, ADMIN_EMAIL
