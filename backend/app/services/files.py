@@ -182,6 +182,7 @@ def upload_files(
         db.refresh(session)
 
         key: str | None = None
+        uploaded_to_storage = False
         monitored: MonitoredStream | None = None
         try:
             if upload.size is not None and upload.size > settings.max_upload_size_bytes:
@@ -195,6 +196,7 @@ def upload_files(
             upload.file.seek(0)
             monitored = MonitoredStream(upload.file, settings.max_upload_size_bytes)
             written = storage.put_stream(monitored, key, mime)
+            uploaded_to_storage = True
 
             file = File(
                 original_filename=name,
@@ -229,7 +231,7 @@ def upload_files(
         except Exception as exc:
             logger.exception("Upload failed for %s (scope=%s)", name, scope)
             db.rollback()
-            if key:
+            if key and uploaded_to_storage:
                 try:
                     storage.delete(key)
                 except Exception:

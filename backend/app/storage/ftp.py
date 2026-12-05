@@ -41,7 +41,9 @@ class _FTPBase(StorageBackend):
 
     def _new_client(self):
         client: FTP = FTP_TLS() if self._tls else FTP()
-        client.connect(self.host, self.port, timeout=self.timeout)
+        client.connect(self.host, self.port, timeout=min(self.timeout, 15))
+        if client.sock is not None:
+            client.sock.settimeout(self.timeout)
         if self._tls:
             client.auth()  # explicit TLS
         client.login(self.username, self.password)
