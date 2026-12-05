@@ -27,7 +27,9 @@ def folder_to_response(db: FirestoreStore, folder: Folder) -> FolderResponse:
         breadcrumbs.append(Breadcrumb(id=current.id, name=current.name))
         current = db.get(Folder, current.parent_id) if current.parent_id else None
     breadcrumbs.reverse()
-    return FolderResponse.model_validate(folder, update={"breadcrumbs": breadcrumbs})
+    return FolderResponse.model_validate(folder).model_copy(
+        update={"breadcrumbs": breadcrumbs}
+    )
 
 
 def list_folders(

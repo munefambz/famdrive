@@ -33,8 +33,7 @@ def _totals(db: FirestoreStore, user: User) -> tuple[int, int, dict[str, int]]:
 def user_response(user: User, db: FirestoreStore) -> UserResponse:
     """Build a User payload with live usage numbers, never password data."""
     used, _, _ = _totals(db, user)
-    return UserResponse.model_validate(
-        user,
+    return UserResponse.model_validate(user).model_copy(
         update={
             "storage_used_bytes": used,
             "storage_limit_bytes": user.storage_limit_bytes or settings.USER_STORAGE_LIMIT_BYTES,
