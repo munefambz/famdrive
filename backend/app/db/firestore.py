@@ -115,20 +115,35 @@ class FirestoreStore:
                 )
 
     @staticmethod
-    def _to_document(entity: Any) -> dict[str, Any]:
+    def _plain_datetime(value: Any) -> Any:
+        if isinstance(value, datetime):
+            if value.tzinfo is not None:
+                value = value.astimezone(timezone.utc).replace(tzinfo=None)
+            return datetime(
+                value.year,
+                value.month,
+                value.day,
+                value.hour,
+                value.minute,
+                value.second,
+                value.microsecond,
+            )
+        return value
+
+    @classmethod
+    def _to_document(cls, entity: Any) -> dict[str, Any]:
         mapper = inspect(type(entity))
         return {
-            attribute.key: getattr(entity, attribute.key)
+            attribute.key: cls._plain_datetime(getattr(entity, attribute.key))
             for attribute in mapper.column_attrs
         }
 
-    @staticmethod
-    def _from_document(model: type[ModelT], document: Any) -> ModelT:
+    @classmethod
+    def _from_document(cls, model: type[ModelT], document: Any) -> ModelT:
         values = document.to_dict() or {}
         values.setdefault("id", document.id)
         for field, value in values.items():
-            if isinstance(value, datetime) and value.tzinfo is not None:
-                values[field] = value.astimezone(timezone.utc).replace(tzinfo=None)
+            values[field] = cls._plain_datetime(value)
         return model(**values)
 
     def _load_document(self, model: type[ModelT], document: Any) -> ModelT:

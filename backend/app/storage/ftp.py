@@ -37,7 +37,7 @@ class _FTPBase(StorageBackend):
         self.username = settings.FTP_USERNAME
         self.password = settings.FTP_PASSWORD
         self.root = settings.FTP_ROOT_DIRECTORY.rstrip("/") or "/"
-        self.timeout = settings.SFTP_TIMEOUT_SECONDS
+        self.timeout = settings.FTP_TIMEOUT_SECONDS
 
     def _new_client(self):
         client: FTP = FTP_TLS() if self._tls else FTP()

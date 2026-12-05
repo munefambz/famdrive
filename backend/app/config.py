@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     FTP_ROOT_DIRECTORY: str = "/"
     SFTP_PORT: int = 22
     SFTP_TIMEOUT_SECONDS: int = 20
+    FTP_TIMEOUT_SECONDS: int = 120
     SFTP_AUTO_ADD_HOST_KEY: bool = False
     ALLOW_UNENCRYPTED_FTP: bool = False
     MAX_UPLOAD_SIZE_MB: int = 2048

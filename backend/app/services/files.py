@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from pathlib import Path
 from typing import BinaryIO
@@ -19,6 +20,8 @@ from app.schemas.file import FileResponse, UploadFailure
 from app.services import permissions
 from app.services.activity import log_activity
 from app.storage import CHUNK_SIZE, StorageBackend, StorageError, safe_key
+
+logger = logging.getLogger(__name__)
 
 DOCUMENT_MIMES = {
     "application/pdf",
@@ -224,6 +227,7 @@ def upload_files(
             db.refresh(file)
             succeeded.append(FileResponse.model_validate(file))
         except Exception as exc:
+            logger.exception("Upload failed for %s (scope=%s)", name, scope)
             db.rollback()
             if key:
                 try:
