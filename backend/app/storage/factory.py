@@ -7,6 +7,7 @@ from functools import lru_cache
 from app.config import settings
 from app.storage.base import StorageBackend
 from app.storage.ftp import FTPStorageBackend, FTPSStorageBackend
+from app.storage.http import HttpStorageBackend
 from app.storage.local import LocalStorageBackend
 from app.storage.sftp import SFTPStorageBackend
 
@@ -23,4 +24,6 @@ def get_storage_backend() -> StorageBackend:
         return FTPSStorageBackend()
     if backend == "ftp":
         return FTPStorageBackend()
+    if backend == "http":
+        return HttpStorageBackend()
     raise ValueError(f"Unsupported storage backend: {backend}")

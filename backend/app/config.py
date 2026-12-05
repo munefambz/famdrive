@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     INVITATION_EXPIRE_DAYS: int = 7
 
     # --- Storage ---------------------------------------------------------
-    STORAGE_BACKEND: Literal["local", "sftp", "ftps", "ftp"] = "local"
+    STORAGE_BACKEND: Literal["local", "sftp", "ftps", "ftp", "http"] = "local"
     LOCAL_STORAGE_PATH: str = "./storage"
     FTP_HOST: str = "localhost"
     FTP_PORT: int = 21
@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     FTP_TIMEOUT_SECONDS: int = 120
     SFTP_AUTO_ADD_HOST_KEY: bool = False
     ALLOW_UNENCRYPTED_FTP: bool = False
+    HTTP_STORAGE_URL: str = ""
+    HTTP_STORAGE_TOKEN: str = ""
+    HTTP_STORAGE_TIMEOUT_SECONDS: int = 120
     MAX_UPLOAD_SIZE_MB: int = 2048
 
     # --- Quotas (0 = unlimited) ------------------------------------------

@@ -11,6 +11,7 @@ from app.storage.base import (
 )
 from app.storage.factory import get_storage_backend
 from app.storage.ftp import FTPSStorageBackend, FTPStorageBackend
+from app.storage.http import HttpStorageBackend
 from app.storage.local import LocalStorageBackend
 from app.storage.sftp import SFTPStorageBackend
 
@@ -20,6 +21,7 @@ __all__ = [
     "SHARED_CATEGORIES",
     "FTPSStorageBackend",
     "FTPStorageBackend",
+    "HttpStorageBackend",
     "LocalStorageBackend",
     "SFTPStorageBackend",
     "StorageBackend",
