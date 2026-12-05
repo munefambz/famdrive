@@ -30,7 +30,10 @@ class HttpStorageBackend(StorageBackend):
             raise StorageError("HTTP_STORAGE_TOKEN must be configured for STORAGE_BACKEND=http")
 
     def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
-        headers = {"Authorization": f"Bearer {self.token}"}
+        headers = {
+            "Authorization": f"Bearer {self.token}",
+            "X-FamDrive-Token": self.token,
+        }
         if extra:
             headers.update(extra)
         return headers

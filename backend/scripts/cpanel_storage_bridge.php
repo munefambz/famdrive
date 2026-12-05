@@ -9,7 +9,7 @@
 declare(strict_types=1);
 
 const TOKEN = 'REPLACE_WITH_HTTP_STORAGE_TOKEN';
-const DATA_DIR = __DIR__ . '/famdrive_data';
+const DATA_DIR = __DIR__ . '/../famdrive_data';
 
 function json_error(int $status, string $message): never
 {
@@ -21,6 +21,10 @@ function json_error(int $status, string $message): never
 
 function bearer_token(): string
 {
+    $custom = $_SERVER['HTTP_X_FAMDRIVE_TOKEN'] ?? '';
+    if ($custom !== '') {
+        return trim($custom);
+    }
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
     if (preg_match('/^Bearer\s+(.+)$/i', $header, $matches) === 1) {
         return trim($matches[1]);
