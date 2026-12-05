@@ -131,7 +131,7 @@ receives the ID token and does not store Firebase passwords.
 | GET | `/api/storage/usage` | `{used_bytes, limit_bytes, shared_used_bytes, shared_limit_bytes, breakdown: {image, video, document, archive, other}}` |
 | GET | `/api/activity?page=1&page_size=20` | Paged activity items `{id, action, target_type, target_name, created_at}` |
 | GET | `/health/live` | `{status: "ok"}` — lightweight process liveness, no dependency checks |
-| GET | `/health` | `{status: "ok", version: "1.0.0", checks: {database: "ok", storage: "ok"}}` — dependency readiness; no infrastructure details |
+| GET | `/health` | `{status: "ok", version: "1.0.0", checks: {firestore: "ok", storage: "ok"}}` — dependency readiness; no infrastructure details |
 
 ## Storage layout (server-side only, never exposed to clients)
 

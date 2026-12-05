@@ -20,19 +20,15 @@ def list_activity(
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 20,
 ) -> ActivityListResponse:
-    from sqlalchemy import func, select
-
-    condition = ActivityLog.actor_id == user.id
-    total = int(db.scalar(select(func.count(ActivityLog.id)).where(condition)) or 0)
-    entries = list(
-        db.scalars(
-            select(ActivityLog)
-            .where(condition)
-            .order_by(ActivityLog.created_at.desc(), ActivityLog.id)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        ).all()
+    filters = {"actor_id": user.id}
+    all_entries = db.query(
+        ActivityLog,
+        filters,
+        order_by=(("created_at", True), ("id", False)),
     )
+    total = len(all_entries)
+    start = (page - 1) * page_size
+    entries = all_entries[start : start + page_size]
     return ActivityListResponse(
         items=[ActivityItem.model_validate(entry) for entry in entries],
         total=total,

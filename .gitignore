@@ -6,6 +6,9 @@
 *.key
 render_secrets.json
 secrets.sh
+serviceAccountKey.json
+firebase-admin-service-account*.json
+*-firebase-adminsdk-*.json
 
 # Python
 __pycache__/

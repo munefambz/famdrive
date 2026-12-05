@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from sqlalchemy.orm import Session
-
+from app.db.firestore import FirestoreStore
 from app.models.storage import ActivityLog
 
 
 def log_activity(
-    db: Session,
+    db: FirestoreStore,
     *,
     actor_id: str,
     action: str,

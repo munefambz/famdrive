@@ -1,17 +1,16 @@
-"""SQLAlchemy 2.0 engine, session factory and dependency.
+"""SQLAlchemy model metadata and legacy migration helpers.
 
-Dialect-agnostic by design: the same models and migration run on SQLite
-(tests/local), PostgreSQL (Render) and MySQL/MariaDB (shared hosting).
+Runtime persistence is Firestore. The declarative base remains for typed
+model definitions; engine helpers are retained only for legacy Alembic use.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from datetime import datetime, timezone
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import StaticPool
 
 from app.config import settings
@@ -59,21 +58,3 @@ def build_engine(url: str | None = None) -> Engine:
         options["pool_recycle"] = 1800
 
     return create_engine(resolved, **options)
-
-
-engine = build_engine()
-SessionLocal = sessionmaker(
-    bind=engine,
-    autoflush=False,
-    autocommit=False,
-    expire_on_commit=False,
-)
-
-
-def get_db() -> Iterator[Session]:
-    """Yield a database session and always close it."""
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()

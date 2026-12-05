@@ -79,7 +79,7 @@ def ensure_service() -> None:
         "autoDeployTrigger": "commit",
         "serviceDetails": {
             "runtime": "python",
-            "plan": "starter",
+            "plan": "free",
             "region": "oregon",
             "healthCheckPath": "/health/live",
             "envSpecificDetails": {

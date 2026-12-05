@@ -8,12 +8,11 @@ from pathlib import Path
 from typing import BinaryIO
 
 from fastapi import HTTPException, UploadFile, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.errors import flatten_detail
 from app.db.base import utcnow
+from app.db.firestore import FirestoreStore
 from app.models.storage import File, UploadSession
 from app.models.user import User
 from app.schemas.file import FileResponse, UploadFailure
@@ -99,7 +98,7 @@ class MonitoredStream:
 
 
 def list_files(
-    db: Session,
+    db: FirestoreStore,
     user: User,
     *,
     scope: str,
@@ -115,42 +114,44 @@ def list_files(
     if folder_id:
         permissions.check_folder_for_write(db, user, folder_id, scope)
 
-    conditions = [File.deleted_at.is_(None), File.scope == scope]
-    if scope == "private":
-        conditions.append(File.owner_id == user.id)
-    if folder_id:
-        conditions.append(File.folder_id == folder_id)
-    else:
-        conditions.append(File.folder_id.is_(None))
-    if kind:
-        conditions.append(File.kind == kind)
-    if search:
-        conditions.append(File.original_filename.ilike(f"%{search}%"))
-
-    columns = {
-        "name": File.original_filename,
-        "created_at": File.created_at,
-        "size": File.size_bytes,
-        "mime_type": File.mime_type,
-    }
-    order_column = columns[sort]
-    order_clause = order_column.desc() if order == "desc" else order_column.asc()
-
-    total = int(db.scalar(select(func.count(File.id)).where(*conditions)) or 0)
-    files = list(
-        db.scalars(
-            select(File)
-            .where(*conditions)
-            .order_by(order_clause, File.id)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        ).all()
+    filters: dict[str, object] = (
+        {"owner_id": user.id, "scope": scope, "deleted_at": None}
+        if scope == "private"
+        else {"scope": scope, "deleted_at": None}
     )
-    return files, total
+    if folder_id:
+        filters["folder_id"] = folder_id
+    else:
+        filters["folder_id"] = None
+    if kind:
+        filters["kind"] = kind
+
+    sort_fields = {
+        "name": "original_filename",
+        "created_at": "created_at",
+        "size": "size_bytes",
+        "mime_type": "mime_type",
+    }
+    descending = order == "desc"
+    files = db.query(
+        File,
+        filters,
+        order_by=((sort_fields[sort], descending), ("id", False)),
+    )
+    if search:
+        normalized_search = search.casefold()
+        files = [
+            file
+            for file in files
+            if normalized_search in file.original_filename.casefold()
+        ]
+    total = len(files)
+    start = (page - 1) * page_size
+    return files[start : start + page_size], total
 
 
 def upload_files(
-    db: Session,
+    db: FirestoreStore,
     storage: StorageBackend,
     user: User,
     uploads: list[UploadFile],
@@ -250,7 +251,9 @@ def _safe_error(exc: Exception) -> str:
     return "Upload failed"
 
 
-def rename_file(db: Session, user: User, file_id: str, new_name: str | None) -> File:
+def rename_file(
+    db: FirestoreStore, user: User, file_id: str, new_name: str | None
+) -> File:
     file = permissions.get_accessible_file(db, file_id, user)
     if new_name is not None:
         file.original_filename = display_filename(new_name)
@@ -268,7 +271,9 @@ def rename_file(db: Session, user: User, file_id: str, new_name: str | None) -> 
     return file
 
 
-def move_file(db: Session, user: User, file_id: str, folder_id: str | None) -> File:
+def move_file(
+    db: FirestoreStore, user: User, file_id: str, folder_id: str | None
+) -> File:
     file = permissions.get_accessible_file(db, file_id, user)
     permissions.check_folder_for_write(db, user, folder_id, file.scope)
     file.folder_id = folder_id
@@ -286,7 +291,9 @@ def move_file(db: Session, user: User, file_id: str, folder_id: str | None) -> F
     return file
 
 
-def delete_file(db: Session, storage: StorageBackend, user: User, file_id: str) -> None:
+def delete_file(
+    db: FirestoreStore, storage: StorageBackend, user: User, file_id: str
+) -> None:
     file = permissions.get_accessible_file(db, file_id, user)
     key = file.storage_key
     name = file.original_filename

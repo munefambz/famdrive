@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     API_VERSION: str = "1.0.0"
 
-    # --- Database --------------------------------------------------------
+    # --- Legacy SQL migrations ------------------------------------------
     DATABASE_URL: str = "sqlite:///./famdrive.db"
 
     # --- Authentication --------------------------------------------------
@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     FIREBASE_PROJECT_ID: str = ""
+    FIREBASE_SERVICE_ACCOUNT_FILE: str = ""
+    FIREBASE_SERVICE_ACCOUNT_JSON: str = ""
     PASSWORD_RESET_EXPIRE_MINUTES: int = 60
     INVITATION_EXPIRE_DAYS: int = 7
 
@@ -119,6 +121,19 @@ class Settings(BaseSettings):
             logger.warning(
                 "JWT_SECRET is using the development default. Set JWT_SECRET before deployment."
             )
+        has_service_account_file = bool(self.FIREBASE_SERVICE_ACCOUNT_FILE.strip())
+        has_service_account_json = bool(self.FIREBASE_SERVICE_ACCOUNT_JSON.strip())
+        if has_service_account_file and has_service_account_json:
+            raise ValueError(
+                "Set only one of FIREBASE_SERVICE_ACCOUNT_FILE or "
+                "FIREBASE_SERVICE_ACCOUNT_JSON"
+            )
+        if is_production and not self.FIREBASE_PROJECT_ID.strip():
+            raise ValueError("FIREBASE_PROJECT_ID must be set in production")
+        if is_production and not (
+            has_service_account_file or has_service_account_json
+        ):
+            raise ValueError("A Firebase service-account credential must be set in production")
 
         if self.STORAGE_BACKEND == "ftp" and not self.ALLOW_UNENCRYPTED_FTP:
             raise ValueError(
@@ -146,7 +161,14 @@ settings = get_settings()
 
 # Keep the runtime from accidentally logging credentials if someone inspects
 # the environment through a debug endpoint in the future.
-_SECRET_ENV_NAMES = frozenset({"JWT_SECRET", "FTP_PASSWORD", "SMTP_PASSWORD"})
+_SECRET_ENV_NAMES = frozenset(
+    {
+        "JWT_SECRET",
+        "FIREBASE_SERVICE_ACCOUNT_JSON",
+        "FTP_PASSWORD",
+        "SMTP_PASSWORD",
+    }
+)
 
 
 def public_environment_summary() -> dict[str, str]:
@@ -154,5 +176,5 @@ def public_environment_summary() -> dict[str, str]:
     return {
         "app_env": os.getenv("APP_ENV", settings.APP_ENV),
         "storage_backend": settings.STORAGE_BACKEND,
-        "database_driver": settings.DATABASE_URL.split(":", 1)[0],
+        "metadata_store": "cloud_firestore",
     }

@@ -7,9 +7,8 @@ membership. Family administration is restricted to admins.
 from __future__ import annotations
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
+from app.db.firestore import FirestoreStore
 from app.models.storage import File, Folder
 from app.models.user import FamilyMembership, User
 
@@ -22,16 +21,14 @@ def require_admin(user: User) -> None:
         )
 
 
-def get_membership(db: Session, user_id: str) -> FamilyMembership | None:
-    return db.scalar(
-        select(FamilyMembership).where(
-            FamilyMembership.user_id == user_id,
-            FamilyMembership.family_id == "primary",
-        )
+def get_membership(db: FirestoreStore, user_id: str) -> FamilyMembership | None:
+    return db.first(
+        FamilyMembership,
+        {"user_id": user_id, "family_id": "primary"},
     )
 
 
-def require_shared_access(db: Session, user: User) -> None:
+def require_shared_access(db: FirestoreStore, user: User) -> None:
     if user.status != "active":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -47,7 +44,7 @@ def require_shared_access(db: Session, user: User) -> None:
         )
 
 
-def require_scope(db: Session, user: User, scope: str) -> None:
+def require_scope(db: FirestoreStore, user: User, scope: str) -> None:
     if scope == "private":
         return
     if scope == "shared":
@@ -66,7 +63,7 @@ def _denied() -> HTTPException:
     )
 
 
-def get_owned_file(db: Session, file_id: str, user: User) -> File:
+def get_owned_file(db: FirestoreStore, file_id: str, user: User) -> File:
     file = db.get(File, file_id)
     if file is None or file.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
@@ -75,7 +72,7 @@ def get_owned_file(db: Session, file_id: str, user: User) -> File:
     return file
 
 
-def get_accessible_file(db: Session, file_id: str, user: User) -> File:
+def get_accessible_file(db: FirestoreStore, file_id: str, user: User) -> File:
     file = db.get(File, file_id)
     if file is None or file.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
@@ -87,7 +84,7 @@ def get_accessible_file(db: Session, file_id: str, user: User) -> File:
     return file
 
 
-def get_owned_folder(db: Session, folder_id: str, user: User) -> Folder:
+def get_owned_folder(db: FirestoreStore, folder_id: str, user: User) -> Folder:
     folder = db.get(Folder, folder_id)
     if folder is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Folder not found")
@@ -96,7 +93,7 @@ def get_owned_folder(db: Session, folder_id: str, user: User) -> Folder:
     return folder
 
 
-def get_accessible_folder(db: Session, folder_id: str, user: User) -> Folder:
+def get_accessible_folder(db: FirestoreStore, folder_id: str, user: User) -> Folder:
     folder = db.get(Folder, folder_id)
     if folder is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Folder not found")
@@ -108,7 +105,9 @@ def get_accessible_folder(db: Session, folder_id: str, user: User) -> Folder:
     return folder
 
 
-def check_folder_for_write(db: Session, user: User, folder_id: str | None, scope: str) -> None:
+def check_folder_for_write(
+    db: FirestoreStore, user: User, folder_id: str | None, scope: str
+) -> None:
     """Validate that a target folder exists, matches scope and is writable."""
     if folder_id is None:
         return

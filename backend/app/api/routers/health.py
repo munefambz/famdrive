@@ -6,7 +6,6 @@ import logging
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
 
 from app.api.deps import DbDep, StorageDep
 from app.config import settings
@@ -25,11 +24,11 @@ def liveness() -> dict[str, str]:
 def health(db: DbDep, storage: StorageDep) -> JSONResponse:
     checks: dict[str, str] = {}
     try:
-        db.execute(text("SELECT 1"))
-        checks["database"] = "ok"
+        db.health()
+        checks["firestore"] = "ok"
     except Exception:
-        logger.warning("Health check: database unavailable")
-        checks["database"] = "unavailable"
+        logger.warning("Health check: Firestore unavailable")
+        checks["firestore"] = "unavailable"
 
     try:
         checks["storage"] = "ok" if storage.health() else "unavailable"

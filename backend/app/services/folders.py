@@ -5,10 +5,9 @@ from __future__ import annotations
 import logging
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app.db.base import utcnow
+from app.db.firestore import FirestoreStore
 from app.models.storage import File, Folder
 from app.models.user import User
 from app.schemas.folder import Breadcrumb, FolderResponse
@@ -19,7 +18,7 @@ from app.storage import StorageBackend
 logger = logging.getLogger(__name__)
 
 
-def folder_to_response(db: Session, folder: Folder) -> FolderResponse:
+def folder_to_response(db: FirestoreStore, folder: Folder) -> FolderResponse:
     breadcrumbs: list[Breadcrumb] = []
     current: Folder | None = folder
     visited: set[str] = set()
@@ -32,7 +31,7 @@ def folder_to_response(db: Session, folder: Folder) -> FolderResponse:
 
 
 def list_folders(
-    db: Session,
+    db: FirestoreStore,
     user: User,
     *,
     scope: str,
@@ -44,29 +43,28 @@ def list_folders(
     if folder_id:
         permissions.check_folder_for_write(db, user, folder_id, scope)
 
-    conditions = [Folder.scope == scope]
-    if scope == "private":
-        conditions.append(Folder.owner_id == user.id)
-    if folder_id:
-        conditions.append(Folder.parent_id == folder_id)
-    else:
-        conditions.append(Folder.parent_id.is_(None))
-
-    total = int(db.scalar(select(func.count(Folder.id)).where(*conditions)) or 0)
-    folders = list(
-        db.scalars(
-            select(Folder)
-            .where(*conditions)
-            .order_by(Folder.name, Folder.id)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        ).all()
+    filters: dict[str, object] = (
+        {"owner_id": user.id, "scope": scope}
+        if scope == "private"
+        else {"scope": scope}
     )
-    return folders, total
+    if folder_id:
+        filters["parent_id"] = folder_id
+    else:
+        filters["parent_id"] = None
+
+    all_folders = db.query(
+        Folder,
+        filters,
+        order_by=(("name", False), ("id", False)),
+    )
+    total = len(all_folders)
+    start = (page - 1) * page_size
+    return all_folders[start : start + page_size], total
 
 
 def create_folder(
-    db: Session, user: User, *, name: str, parent_id: str | None, scope: str
+    db: FirestoreStore, user: User, *, name: str, parent_id: str | None, scope: str
 ) -> Folder:
     permissions.require_scope(db, user, scope)
     permissions.check_folder_for_write(db, user, parent_id, scope)
@@ -91,7 +89,7 @@ def create_folder(
 
 
 def update_folder(
-    db: Session,
+    db: FirestoreStore,
     user: User,
     folder_id: str,
     *,
@@ -142,28 +140,33 @@ def update_folder(
     return folder
 
 
-def _descendant_folder_ids(db: Session, root_id: str) -> list[str]:
+def _descendant_folder_ids(db: FirestoreStore, root_id: str) -> list[str]:
     ids: list[str] = [root_id]
     frontier: list[str] = [root_id]
     while frontier:
-        children = list(
-            db.scalars(select(Folder.id).where(Folder.parent_id.in_(frontier))).all()
-        )
+        children = [
+            child.id
+            for parent_id in frontier
+            for child in db.query(Folder, {"parent_id": parent_id})
+        ]
         new_children = [child for child in children if child not in ids]
         ids.extend(new_children)
         frontier = new_children
     return ids
 
 
-def delete_folder(db: Session, storage: StorageBackend, user: User, folder_id: str) -> None:
+def delete_folder(
+    db: FirestoreStore, storage: StorageBackend, user: User, folder_id: str
+) -> None:
     root = permissions.get_accessible_folder(db, folder_id, user)
     folder_ids = _descendant_folder_ids(db, folder_id)
 
-    files = list(
-        db.scalars(
-            select(File).where(File.folder_id.in_(folder_ids), File.deleted_at.is_(None))
-        ).all()
-    )
+    files_by_id = {
+        file.id: file
+        for folder_id in folder_ids
+        for file in db.query(File, {"folder_id": folder_id, "deleted_at": None})
+    }
+    files = list(files_by_id.values())
     for file in files:
         try:
             storage.delete(file.storage_key)

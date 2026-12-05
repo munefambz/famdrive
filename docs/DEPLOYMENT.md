@@ -1,7 +1,8 @@
 # Deploying FamDrive to Render
 
-Everything in this file can be performed with the Render API. The API key is read
-from `RENDER_API_KEY` in your shell and is never stored in the repo.
+Render service steps use the Render API; Firestore setup uses the Firebase
+Console and Firebase CLI. The Render API key is read from `RENDER_API_KEY` in
+your shell and is never stored in the repo.
 
 ## 1. Prerequisites
 
@@ -13,7 +14,6 @@ Example of the local secret file shape (values omitted):
 
 ```json
 {
-  "DATABASE_URL": "mysql+pymysql://<user>:<password>@<host>/<db>?charset=utf8mb4",
   "FTP_HOST": "...",
   "FTP_PORT": "22",
   "FTP_USERNAME": "...",
@@ -24,13 +24,15 @@ Example of the local secret file shape (values omitted):
   "SMTP_USERNAME": "...",
   "SMTP_PASSWORD": "...",
   "SMTP_FROM_EMAIL": "...",
-  "ADMIN_EMAIL": "...",
-  "FIREBASE_PROJECT_ID": "famdrive-2030"
+  "FIREBASE_PROJECT_ID": "famdrive-2030",
+  "FIREBASE_SERVICE_ACCOUNT_JSON": "<the complete service-account JSON encoded as a string>"
 }
 ```
 
 Render generates `JWT_SECRET` itself (`generateValue: true`), so it is never
 printed or committed.
+Alternatively, add the service-account JSON as a Render Secret File and set
+`FIREBASE_SERVICE_ACCOUNT_FILE` to its mounted path.
 
 ## 2. Create the service
 
@@ -42,14 +44,16 @@ python3 scripts/render_deploy.py status
 ```
 
 For an already-created service, `ensure-service` does not update environment
-variables. Add `FIREBASE_PROJECT_ID=famdrive-2030` in the Render dashboard
-before deploying the Firebase auth changes.
+variables. Add `FIREBASE_PROJECT_ID=famdrive-2030` and the service-account
+secret before deploying.
+Also replace any existing Start Command that runs `alembic upgrade head` with
+the Uvicorn command above, and remove the obsolete `DATABASE_URL` variable.
 
 Service settings applied:
 
 - Name: `famdrive-api`
 - Runtime: Python 3.12.9
-- Plan: Starter
+- Plan: Free
 - Build: `pip install -r backend/requirements.txt`
 - Start: `cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 - Health check: `/health/live` (lightweight process liveness)
@@ -57,23 +61,37 @@ Service settings applied:
 - Firebase ID tokens are verified against `FIREBASE_PROJECT_ID`; this is a
   project identifier, not a credential.
 
-## 3. Database
+## 3. Firestore metadata
 
-The user elected to reuse the existing MySQL database on the 2030.co.zw hosting
-rather than a paid Render Postgres instance. The backend supports both MySQL and
-PostgreSQL through `DATABASE_URL`.
+Create a **Cloud Firestore Standard** database in **`us-west1`** in the
+`famdrive-2030` Firebase project. This is the selected permanent location.
+Firestore collections/documents are created automatically when the backend
+first writes data; there are no SQL migrations to run and the cPanel MySQL
+database is no longer used.
+File contents remain on the configured SFTP storage; Firestore stores app
+metadata only.
 
-> Important: shared hosting frequently blocks remote MySQL connections. If the
-> hosting account does not permit connections from Render's IPs, switch to Render
-> Postgres (`DATABASE_URL=postgresql://...`) — the code needs no changes.
+The backend uses the Firebase Admin SDK. Create a dedicated service account
+with the **Cloud Datastore User** role (`roles/datastore.user`), then add its
+key to Render as a Secret File (`FIREBASE_SERVICE_ACCOUNT_FILE`) or a secret
+environment variable (`FIREBASE_SERVICE_ACCOUNT_JSON`). Do not commit the key.
+Keep the Firestore client rules in `firestore.rules` deny-all: Admin SDK calls
+from the backend bypass these rules, while direct client access remains blocked.
+Deploy the rules with `firebase deploy --only firestore:rules --project famdrive-2030`
+after the Firestore database has been created.
 
-Run migrations once after the first deploy (via Render Shell or a one-off job):
+To establish the initial family administrator:
 
-```bash
-cd backend
-alembic upgrade head
-python scripts/seed_admin.py   # uses ADMIN_EMAIL from the environment
-```
+1. Register and sign in once with the intended admin email.
+2. From `backend/`, with the same Firestore service-account configuration
+   available locally, run:
+
+   ```bash
+   python scripts/seed_admin.py --email admin@example.com
+   ```
+
+The script promotes only that existing account; it does not create credentials
+or expose an unauthenticated admin endpoint.
 
 ## 4. Custom domain
 
@@ -103,7 +121,7 @@ Only claim the domain is live after `dnsVerified` is true and
 `curl -i https://api.2030.co.zw/health/live` returns `200`.
 
 `GET /health/live` is deliberately dependency-free and is suitable for an
-external uptime monitor. `GET /health` checks the database and storage too, so it
+external uptime monitor. `GET /health` checks Firestore and storage too, so it
 can be slow or return `503` when either dependency is unavailable.
 For an existing Render service, update its health check path to `/health/live`
 in the service settings; changing the Blueprint alone does not update a
@@ -133,5 +151,6 @@ reliable option for production.
 
 - Never commit `.env`, tokens, passwords, or keys.
 - `.env.example` files contain placeholders only.
-- The Render API key and FTP/DB/SMTP passwords live only in your shell/Render UI.
+- The Render API key, Firebase service-account key, and FTP/SMTP passwords live
+  only in your shell/Render UI.
 - If the API key is ever pasted into a shared chat, revoke and recreate it.

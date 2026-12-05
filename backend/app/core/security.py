@@ -14,10 +14,9 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient, PyJWKClientError
-from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db.base import get_db
+from app.db.firestore import FirestoreStore, get_store
 from app.models.user import User
 
 _password_hasher = PasswordHasher()
@@ -152,7 +151,7 @@ def tokens_match(raw_token: str, stored_hash: str) -> bool:
 
 def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[FirestoreStore, Depends(get_store)],
 ) -> User:
     """Resolve the authenticated user from the Bearer access token."""
     if credentials is None or not credentials.credentials:

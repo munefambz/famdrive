@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
-
 from app.config import settings
+from app.db.firestore import FirestoreStore
 from app.models.storage import File
 from app.models.user import User
 from app.schemas.storage import StorageBreakdown, StorageUsageResponse
@@ -14,28 +12,25 @@ from app.schemas.user import UserResponse
 KINDS = ("image", "video", "document", "archive", "other")
 
 
-def _totals(db: Session, user: User) -> tuple[int, int, dict[str, int]]:
-    rows = db.execute(
-        select(File.owner_id, File.scope, File.kind, func.coalesce(func.sum(File.size_bytes), 0))
-        .where(File.deleted_at.is_(None))
-        .group_by(File.owner_id, File.scope, File.kind)
-    ).all()
-
+def _totals(db: FirestoreStore, user: User) -> tuple[int, int, dict[str, int]]:
+    owned_files = db.query(File, {"owner_id": user.id, "deleted_at": None})
+    shared_files = db.query(File, {"scope": "shared", "deleted_at": None})
+    files = {file.id: file for file in (*owned_files, *shared_files)}
     used = 0
     shared_used = 0
     breakdown = {kind: 0 for kind in KINDS}
-    for owner_id, scope, kind, size in rows:
-        size = int(size or 0)
-        if owner_id == user.id:
-            breakdown[kind] = breakdown.get(kind, 0) + size
-            if scope == "private":
+    for file in files.values():
+        size = int(file.size_bytes or 0)
+        if file.owner_id == user.id:
+            breakdown[file.kind] = breakdown.get(file.kind, 0) + size
+            if file.scope == "private":
                 used += size
-        if scope == "shared":
+        if file.scope == "shared":
             shared_used += size
     return used, shared_used, breakdown
 
 
-def user_response(user: User, db: Session) -> UserResponse:
+def user_response(user: User, db: FirestoreStore) -> UserResponse:
     """Build a User payload with live usage numbers, never password data."""
     used, _, _ = _totals(db, user)
     return UserResponse.model_validate(
@@ -47,7 +42,7 @@ def user_response(user: User, db: Session) -> UserResponse:
     )
 
 
-def storage_usage(db: Session, user: User) -> StorageUsageResponse:
+def storage_usage(db: FirestoreStore, user: User) -> StorageUsageResponse:
     used, shared_used, breakdown = _totals(db, user)
     return StorageUsageResponse(
         used_bytes=used,

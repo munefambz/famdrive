@@ -6,8 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from google.api_core.exceptions import AlreadyExists
 
 from app.config import settings
 from app.core.security import (
@@ -19,6 +18,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.base import utcnow
+from app.db.firestore import FirestoreStore
 from app.models.user import (
     FamilyMembership,
     Invitation,
@@ -37,19 +37,14 @@ from app.services.activity import log_activity
 
 
 def _find_invitation(
-    db: Session,
+    db: FirestoreStore,
     email: str,
     invitation_code: str | None,
 ) -> Invitation | None:
     code = invitation_code.strip() if invitation_code else ""
     if not code:
         return None
-    invitation = db.scalar(
-        select(Invitation).where(
-            Invitation.code == code,
-            Invitation.status == "pending",
-        )
-    )
+    invitation = db.first(Invitation, {"code": code, "status": "pending"})
     if invitation is None or invitation.expires_at <= utcnow():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -71,7 +66,7 @@ def _accept_invitation(invitation: Invitation | None, user: User) -> None:
     invitation.used_at = utcnow()
 
 
-def issue_token_pair(db: Session, user: User) -> dict[str, str]:
+def issue_token_pair(db: FirestoreStore, user: User) -> dict[str, str]:
     """Issue an access JWT plus an opaque refresh token; store only its hash."""
     access = create_token(user.id, "access")
     refresh = generate_refresh_token()
@@ -86,9 +81,11 @@ def issue_token_pair(db: Session, user: User) -> dict[str, str]:
     return {"access_token": access, "refresh_token": refresh, "token_type": "bearer"}
 
 
-def register_user(db: Session, payload: RegisterRequest) -> tuple[User, dict[str, str]]:
+def register_user(
+    db: FirestoreStore, payload: RegisterRequest
+) -> tuple[User, dict[str, str]]:
     email = str(payload.email).strip().lower()
-    if db.scalar(select(User).where(User.email == email)) is not None:
+    if db.first(User, {"email": email}) is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
 
     invitation = _find_invitation(db, email, payload.invitation_code)
@@ -128,13 +125,20 @@ def register_user(db: Session, payload: RegisterRequest) -> tuple[User, dict[str
         target_id=user.id,
     )
     tokens = issue_token_pair(db, user)
-    db.commit()
+    try:
+        db.commit()
+    except AlreadyExists as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered",
+        ) from exc
     db.refresh(user)
     return user, tokens
 
 
 def firebase_session(
-    db: Session,
+    db: FirestoreStore,
     claims: dict[str, Any],
     *,
     full_name: str | None = None,
@@ -150,9 +154,9 @@ def firebase_session(
         )
     email = email_claim.strip().lower()
 
-    user = db.scalar(select(User).where(User.firebase_uid == firebase_uid))
+    user = db.first(User, {"firebase_uid": firebase_uid})
     if user is None:
-        user = db.scalar(select(User).where(User.email == email))
+        user = db.first(User, {"email": email})
         if user is not None:
             if not claims.get("email_verified", False):
                 raise HTTPException(
@@ -215,14 +219,33 @@ def firebase_session(
         )
 
     tokens = issue_token_pair(db, user)
-    db.commit()
+    try:
+        db.commit()
+    except AlreadyExists as exc:
+        db.rollback()
+        concurrent_user = db.first(User, {"email": email})
+        if concurrent_user is None or concurrent_user.firebase_uid != firebase_uid:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This email is already linked to another Firebase account",
+            ) from exc
+        if concurrent_user.status == "suspended":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is suspended",
+            ) from exc
+        user = concurrent_user
+        tokens = issue_token_pair(db, user)
+        db.commit()
     db.refresh(user)
     return user, tokens
 
 
-def login_user(db: Session, payload: LoginRequest) -> tuple[User, dict[str, str]]:
+def login_user(
+    db: FirestoreStore, payload: LoginRequest
+) -> tuple[User, dict[str, str]]:
     email = str(payload.email).strip().lower()
-    user = db.scalar(select(User).where(User.email == email))
+    user = db.first(User, {"email": email})
     if (
         user is None
         or user.password_hash is None
@@ -239,8 +262,8 @@ def login_user(db: Session, payload: LoginRequest) -> tuple[User, dict[str, str]
     return user, tokens
 
 
-def refresh_tokens(db: Session, raw_token: str) -> dict[str, str]:
-    stored = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw_token)))
+def refresh_tokens(db: FirestoreStore, raw_token: str) -> dict[str, str]:
+    stored = db.first(RefreshToken, {"token_hash": hash_token(raw_token)})
     if stored is None or stored.revoked_at is not None or stored.expires_at <= utcnow():
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")
     user = db.get(User, stored.user_id)
@@ -253,18 +276,18 @@ def refresh_tokens(db: Session, raw_token: str) -> dict[str, str]:
     return tokens
 
 
-def revoke_refresh_token(db: Session, raw_token: str) -> None:
-    stored = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw_token)))
+def revoke_refresh_token(db: FirestoreStore, raw_token: str) -> None:
+    stored = db.first(RefreshToken, {"token_hash": hash_token(raw_token)})
     if stored is not None and stored.revoked_at is None:
         stored.revoked_at = utcnow()
         db.commit()
 
 
-def forgot_password(db: Session, payload: ForgotPasswordRequest) -> str:
+def forgot_password(db: FirestoreStore, payload: ForgotPasswordRequest) -> str:
     """Always return the same message; never disclose account existence."""
     message = "If the email exists, a password reset link has been sent."
     email = str(payload.email).strip().lower()
-    user = db.scalar(select(User).where(User.email == email))
+    user = db.first(User, {"email": email})
     if user is not None:
         raw = generate_refresh_token()
         db.add(
@@ -280,9 +303,9 @@ def forgot_password(db: Session, payload: ForgotPasswordRequest) -> str:
     return message
 
 
-def reset_password(db: Session, payload: ResetPasswordRequest) -> None:
-    stored = db.scalar(
-        select(PasswordResetToken).where(PasswordResetToken.token_hash == hash_token(payload.token))
+def reset_password(db: FirestoreStore, payload: ResetPasswordRequest) -> None:
+    stored = db.first(
+        PasswordResetToken, {"token_hash": hash_token(payload.token)}
     )
     if (
         stored is None
@@ -299,7 +322,7 @@ def reset_password(db: Session, payload: ResetPasswordRequest) -> None:
 
     user.password_hash = hash_password(payload.password)
     stored.used_at = utcnow()
-    for token in db.scalars(select(RefreshToken).where(RefreshToken.user_id == user.id)).all():
+    for token in db.query(RefreshToken, {"user_id": user.id}):
         if token.revoked_at is None:
             token.revoked_at = utcnow()
     log_activity(
@@ -313,7 +336,7 @@ def reset_password(db: Session, payload: ResetPasswordRequest) -> None:
     db.commit()
 
 
-def verify_email(db: Session, token: str) -> None:
+def verify_email(db: FirestoreStore, token: str) -> None:
     payload = decode_token(token, expected_type="verify_email")
     user = db.get(User, payload["sub"])
     if user is None:

@@ -6,11 +6,10 @@ import secrets
 from datetime import timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db.base import utcnow
+from app.db.firestore import FirestoreStore
 from app.models.storage import File, Folder
 from app.models.user import FamilyMembership, Invitation, User
 from app.schemas.family import (
@@ -32,8 +31,8 @@ def _invitation_response(invitation: Invitation):
     return InvitationResponse.model_validate(invitation)
 
 
-def family_summary(db: Session, user: User) -> FamilySummary:
-    count = int(db.scalar(select(func.count(User.id))) or 0)
+def family_summary(db: FirestoreStore, user: User) -> FamilySummary:
+    count = len(db.query(User))
     return FamilySummary(
         member_count=count,
         your_role=user.role,
@@ -41,32 +40,31 @@ def family_summary(db: Session, user: User) -> FamilySummary:
     )
 
 
-def list_family(db: Session, user: User) -> FamilyResponse:
-    members = list(db.scalars(select(User).order_by(User.created_at, User.id)).all())
+def list_family(db: FirestoreStore, user: User) -> FamilyResponse:
+    members = db.query(User, order_by=(("created_at", False), ("id", False)))
     invitations: list = []
     if user.role == "admin":
-        invitations = list(
-            db.scalars(
-                select(Invitation)
-                .where(Invitation.status.in_(["pending", "accepted"]))
-                .order_by(Invitation.created_at.desc())
-                .limit(100)
-            ).all()
-        )
+        invitations = [
+            invitation
+            for invitation in db.query(
+                Invitation, order_by=(("created_at", True),)
+            )
+            if invitation.status in {"pending", "accepted"}
+        ][:100]
     return FamilyResponse(
         members=[user_response(member, db) for member in members],
         invitations=[_invitation_response(inv) for inv in invitations],
     )
 
 
-def create_invitation(db: Session, admin: User, email: str, role: str) -> Invitation:
+def create_invitation(
+    db: FirestoreStore, admin: User, email: str, role: str
+) -> Invitation:
     permissions.require_admin(admin)
     email = email.strip().lower()
-    if db.scalar(select(User).where(User.email == email)) is not None:
+    if db.first(User, {"email": email}) is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="User already exists")
-    existing = db.scalar(
-        select(Invitation).where(Invitation.email == email, Invitation.status == "pending")
-    )
+    existing = db.first(Invitation, {"email": email, "status": "pending"})
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -95,9 +93,11 @@ def create_invitation(db: Session, admin: User, email: str, role: str) -> Invita
     return invitation
 
 
-def accept_invitation(db: Session, user: User, code: str) -> AcceptInvitationResponse:
-    invitation = db.scalar(
-        select(Invitation).where(Invitation.code == code.strip(), Invitation.status == "pending")
+def accept_invitation(
+    db: FirestoreStore, user: User, code: str
+) -> AcceptInvitationResponse:
+    invitation = db.first(
+        Invitation, {"code": code.strip(), "status": "pending"}
     )
     if invitation is None or invitation.expires_at <= utcnow():
         raise HTTPException(
@@ -141,7 +141,7 @@ def accept_invitation(db: Session, user: User, code: str) -> AcceptInvitationRes
     )
 
 
-def approve_member(db: Session, admin: User, user_id: str) -> User:
+def approve_member(db: FirestoreStore, admin: User, user_id: str) -> User:
     permissions.require_admin(admin)
     user = db.get(User, user_id)
     if user is None:
@@ -168,7 +168,7 @@ def approve_member(db: Session, admin: User, user_id: str) -> User:
     return user
 
 
-def remove_member(db: Session, admin: User, user_id: str) -> None:
+def remove_member(db: FirestoreStore, admin: User, user_id: str) -> None:
     permissions.require_admin(admin)
     if user_id == admin.id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot remove yourself")
@@ -191,24 +191,17 @@ def remove_member(db: Session, admin: User, user_id: str) -> None:
     db.commit()
 
 
-def shared_root(db: Session, user: User) -> SharedRootResponse:
+def shared_root(db: FirestoreStore, user: User) -> SharedRootResponse:
     permissions.require_shared_access(db, user)
-    folders = list(
-        db.scalars(
-            select(Folder).where(
-                Folder.scope == "shared",
-                Folder.parent_id.is_(None),
-            ).order_by(Folder.name)
-        ).all()
+    folders = db.query(
+        Folder,
+        {"scope": "shared", "parent_id": None},
+        order_by=(("name", False),),
     )
-    files = list(
-        db.scalars(
-            select(File).where(
-                File.scope == "shared",
-                File.folder_id.is_(None),
-                File.deleted_at.is_(None),
-            ).order_by(File.created_at.desc())
-        ).all()
+    files = db.query(
+        File,
+        {"scope": "shared", "folder_id": None, "deleted_at": None},
+        order_by=(("created_at", True),),
     )
     return SharedRootResponse(
         folders=[folder_to_response(db, folder) for folder in folders],

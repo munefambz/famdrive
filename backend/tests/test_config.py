@@ -33,3 +33,13 @@ def test_allowed_origins_accepts_json_environment(
         "https://2030.co.zw",
         "https://www.2030.co.zw",
     ]
+
+
+def test_production_requires_firestore_credentials() -> None:
+    with pytest.raises(ValueError, match="Firebase service-account credential"):
+        Settings(
+            _env_file=None,
+            APP_ENV="production",
+            JWT_SECRET="a-strong-test-secret",
+            FIREBASE_PROJECT_ID="famdrive-2030",
+        )
