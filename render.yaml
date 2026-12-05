@@ -28,7 +28,7 @@ services:
       - key: MAX_UPLOAD_SIZE_MB
         value: "2048"
       - key: STORAGE_BACKEND
-        value: ftps
+        value: http
       - key: USER_STORAGE_LIMIT_BYTES
         value: "0"
       - key: SHARED_STORAGE_LIMIT_BYTES

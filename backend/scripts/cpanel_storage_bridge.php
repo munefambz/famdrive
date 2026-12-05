@@ -34,7 +34,7 @@ function bearer_token(): string
 
 $expected = getenv('FAMDRIVE_STORAGE_TOKEN') ?: TOKEN;
 $provided = bearer_token();
-if ($expected === '' || $expected === 'REPLACE_WITH_HTTP_STORAGE_TOKEN' || !hash_equals($expected, $provided)) {
+if ($expected === '' || str_starts_with($expected, 'REPLACE_WITH_') || !hash_equals($expected, $provided)) {
     json_error(401, 'Unauthorized');
 }
 
