@@ -1,7 +1,10 @@
+from unittest.mock import Mock
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_storage, get_store
+from app.db.firestore import FirestoreStore
 from app.main import app
 
 
@@ -32,3 +35,12 @@ def test_health_reports_firestore_and_storage(
 
     assert response.status_code == 200
     assert response.json()["checks"] == {"firestore": "ok", "storage": "ok"}
+
+
+def test_firestore_health_probe_uses_valid_collection_name() -> None:
+    client = Mock()
+
+    assert FirestoreStore(client).health()
+
+    client.collection.assert_called_once_with("famdrive_health")
+    client.collection.return_value.document.assert_called_once_with("probe")

@@ -379,7 +379,7 @@ class FirestoreStore:
         self._deleted.clear()
 
     def health(self) -> bool:
-        self.client.collection("__famdrive_health__").document("probe").get()
+        self.client.collection("famdrive_health").document("probe").get()
         return True
 
 

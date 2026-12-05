@@ -26,8 +26,8 @@ def health(db: DbDep, storage: StorageDep) -> JSONResponse:
     try:
         db.health()
         checks["firestore"] = "ok"
-    except Exception:
-        logger.exception("Health check: Firestore unavailable")
+    except Exception as exc:
+        logger.warning("Health check: Firestore unavailable: %s", exc)
         checks["firestore"] = "unavailable"
 
     try:
