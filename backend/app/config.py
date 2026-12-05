@@ -7,13 +7,14 @@ development; production startup fails fast if it has not been replaced.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ class Settings(BaseSettings):
     EMAIL_VERIFICATION_REQUIRED: bool = False
 
     # --- HTTP ------------------------------------------------------------
-    ALLOWED_ORIGINS: list[str] = [
+    ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = [
         "http://localhost",
         "http://localhost:3000",
         "http://127.0.0.1:8000",
@@ -95,7 +96,7 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             stripped = value.strip()
             if stripped.startswith("["):
-                return stripped  # let pydantic parse JSON
+                return json.loads(stripped)
             return [origin.strip() for origin in stripped.split(",") if origin.strip()]
         return value
 
