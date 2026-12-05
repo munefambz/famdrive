@@ -51,12 +51,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _uploadFiles() async {
+    final source = await showModalBottomSheet<FileType>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.l,
+            0,
+            AppSpacing.l,
+            AppSpacing.l,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Upload to FamDrive',
+                style: Theme.of(sheetContext).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.s),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Photos & Videos'),
+                subtitle: const Text('Choose from your Photos library'),
+                onTap: () => Navigator.of(sheetContext).pop(FileType.media),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_open_rounded),
+                title: const Text('Files & Documents'),
+                subtitle: const Text('Browse folders and documents'),
+                onTap: () => Navigator.of(sheetContext).pop(FileType.any),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
     List<PlatformFile> result;
     try {
-      result = await FilePicker.pickFiles();
+      result = await FilePicker.pickFiles(type: source);
     } on PlatformException {
-      if (mounted)
+      if (mounted) {
         _showMessage('Could not open the file picker. Please try again.');
+      }
       return;
     }
 
