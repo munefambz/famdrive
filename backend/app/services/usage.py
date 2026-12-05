@@ -30,13 +30,24 @@ def _totals(db: FirestoreStore, user: User) -> tuple[int, int, dict[str, int]]:
     return used, shared_used, breakdown
 
 
+_LEGACY_DEFAULT_LIMIT_BYTES = 5 * 1024**3
+
+
+def _effective_limit(user: User) -> int:
+    if settings.USER_STORAGE_LIMIT_BYTES <= 0 and user.storage_limit_bytes == _LEGACY_DEFAULT_LIMIT_BYTES:
+        return 0
+    if user.storage_limit_bytes == 0:
+        return settings.USER_STORAGE_LIMIT_BYTES
+    return user.storage_limit_bytes
+
+
 def user_response(user: User, db: FirestoreStore) -> UserResponse:
     """Build a User payload with live usage numbers, never password data."""
     used, _, _ = _totals(db, user)
     return UserResponse.model_validate(user).model_copy(
         update={
             "storage_used_bytes": used,
-            "storage_limit_bytes": user.storage_limit_bytes or settings.USER_STORAGE_LIMIT_BYTES,
+            "storage_limit_bytes": _effective_limit(user),
         },
     )
 
@@ -45,7 +56,7 @@ def storage_usage(db: FirestoreStore, user: User) -> StorageUsageResponse:
     used, shared_used, breakdown = _totals(db, user)
     return StorageUsageResponse(
         used_bytes=used,
-        limit_bytes=user.storage_limit_bytes or settings.USER_STORAGE_LIMIT_BYTES,
+        limit_bytes=_effective_limit(user),
         shared_used_bytes=shared_used,
         shared_limit_bytes=settings.SHARED_STORAGE_LIMIT_BYTES,
         breakdown=StorageBreakdown(**{kind: breakdown.get(kind, 0) for kind in KINDS}),

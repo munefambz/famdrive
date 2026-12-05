@@ -66,9 +66,9 @@ class Settings(BaseSettings):
     ALLOW_UNENCRYPTED_FTP: bool = False
     MAX_UPLOAD_SIZE_MB: int = 2048
 
-    # --- Quotas ----------------------------------------------------------
-    USER_STORAGE_LIMIT_BYTES: int = 5 * 1024**3
-    SHARED_STORAGE_LIMIT_BYTES: int = 5 * 1024**3
+    # --- Quotas (0 = unlimited) ------------------------------------------
+    USER_STORAGE_LIMIT_BYTES: int = 0
+    SHARED_STORAGE_LIMIT_BYTES: int = 0
 
     # --- Email -----------------------------------------------------------
     SMTP_HOST: str = ""

@@ -18,4 +18,4 @@ class UserResponse(ORMModel):
     avatar_url: str | None = None
     created_at: UTCDateTime
     storage_used_bytes: int = Field(default=0, ge=0)
-    storage_limit_bytes: int = Field(default=5 * 1024**3, ge=0)
+    storage_limit_bytes: int = Field(default=0, ge=0)

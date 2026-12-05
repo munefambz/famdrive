@@ -30,7 +30,7 @@ class User(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
     avatar_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    storage_limit_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=5 * 1024**3)
+    storage_limit_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, index=True
     )
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow

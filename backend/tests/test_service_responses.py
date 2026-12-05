@@ -28,6 +28,23 @@ def test_user_response_enriches_storage_values() -> None:
     assert response.storage_limit_bytes == 1024
 
 
+def test_user_response_treats_legacy_5gb_and_zero_as_unlimited() -> None:
+    db = Mock(spec=FirestoreStore)
+    db.query.return_value = []
+    for raw_limit in (0, 5 * 1024**3):
+        user = User(
+            id="user-id",
+            full_name="FamDrive User",
+            email="member@example.com",
+            role="member",
+            status="active",
+            storage_limit_bytes=raw_limit,
+            created_at=datetime(2026, 1, 1),
+        )
+        response = user_response(user, db)
+        assert response.storage_limit_bytes == 0
+
+
 def test_folder_response_includes_breadcrumbs() -> None:
     db = Mock(spec=FirestoreStore)
     folder = Folder(
