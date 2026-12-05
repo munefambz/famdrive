@@ -167,18 +167,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.read(filesProvider(_photosQuery).notifier).refresh(),
     ]);
 
-    final failed = ref
+    final batchTasks = ref
         .read(uploadProvider)
         .tasks
         .where((task) => queuedIds.contains(task.id))
+        .toList();
+    final failed = batchTasks
         .where((task) => task.status == UploadStatus.failed)
         .firstOrNull;
+    final doneCount = batchTasks
+        .where((task) => task.status == UploadStatus.done)
+        .length;
     if (failed != null) {
       _showMessage(failed.error ?? 'Upload failed. Please try again.');
       return;
     }
+    if (doneCount == 0) {
+      _showMessage('Upload did not complete. Please try again.');
+      return;
+    }
     _showMessage(
-      'Uploaded ${picks.length} ${picks.length == 1 ? 'file' : 'files'}'
+      'Uploaded $doneCount ${doneCount == 1 ? 'file' : 'files'}'
       '${unreadableFiles == 0 ? '.' : ' · $unreadableFiles could not be read.'}',
     );
   }
